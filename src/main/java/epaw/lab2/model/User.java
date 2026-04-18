@@ -1,14 +1,19 @@
 package epaw.lab2.model;
 
 import java.io.Serializable;
+import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import epaw.lab2.validator.UserExists;
 
 
+@Entity
+@Table(name = "users")
 public class User implements Serializable {
 
 	private static final long serialVersionUID = -8465990321138923924L;
 	
+	@Id
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private int id;
 
 	@NotBlank(message = "Username can not be empty.")

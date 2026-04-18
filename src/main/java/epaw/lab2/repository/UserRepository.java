@@ -1,18 +1,19 @@
 package epaw.lab2.repository;
 
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.Optional;
-
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.TypedQuery;
 import epaw.lab2.model.User;
+import epaw.lab2.util.JPAUtil;
 
-public class UserRepository extends BaseRepository {
+public class UserRepository {
 	
 	private static UserRepository instance;
+    private EntityManagerFactory emf;
 
 	private UserRepository() {
-		super();
+		this.emf = JPAUtil.getEntityManagerFactory();
 	}
 
 	public static synchronized UserRepository getInstance() {
@@ -23,45 +24,43 @@ public class UserRepository extends BaseRepository {
 	}
 
 	public boolean existsByUsername(String username) {
-		String query = "SELECT COUNT(*) FROM users WHERE name = ?";
-		try (PreparedStatement statement = db.prepareStatement(query)) {
-            statement.setString(1, username);
-            ResultSet rs = statement.executeQuery();
-            if (rs.next()) {
-                return rs.getInt(1) > 0;
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-        return false;
+        return findByName(username).isPresent();
 	}
 	
 	public void save(User user) {
-		String query = "INSERT INTO users (name, password) VALUES (?, ?)";
-		try (PreparedStatement statement = db.prepareStatement(query)) {
-			statement.setString(1, user.getName());
-			statement.setString(2, user.getPassword());
-			statement.executeUpdate();
-		} catch (SQLException e) {
+        EntityManager em = emf.createEntityManager();
+		try {
+            em.getTransaction().begin();
+            if (user.getId() != null && user.getId() > 0) {
+                em.merge(user);
+            } else {
+                em.persist(user);
+            }
+            em.getTransaction().commit();
+		} catch (Exception e) {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            }
 			e.printStackTrace();
-		}
+		} finally {
+            em.close();
+        }
 	}
 	
     public Optional<User> findByName(String name) {
-        String query = "SELECT id, name, password FROM users WHERE name = ?";
-        try (PreparedStatement statement = db.prepareStatement(query)) {
-        	statement.setString(1, name);
-            ResultSet rs = statement.executeQuery();
-            if (rs.next()) {
-                User user = new User();
-                user.setId(rs.getInt("id"));
-                user.setName(rs.getString("name"));
-                user.setPassword(rs.getString("password"));
-                return Optional.of(user);
-            }
-        } catch (SQLException e) {
+        EntityManager em = emf.createEntityManager();
+        try {
+            TypedQuery<User> query = em.createQuery("SELECT u FROM User u WHERE u.name = :name", User.class);
+            query.setParameter("name", name);
+            User user = query.getSingleResult();
+            return Optional.of(user);
+        } catch (jakarta.persistence.NoResultException e) {
+            return Optional.empty();
+        } catch (Exception e) {
             e.printStackTrace();
+            return Optional.empty();
+        } finally {
+            em.close();
         }
-        return Optional.empty();
     }
 }
